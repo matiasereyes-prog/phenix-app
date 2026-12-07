@@ -6168,6 +6168,19 @@ function mostrarDuplicadosLead(id) {
     '<div style="font-size:12px;font-weight:700;color:#b45309;margin-bottom:4px">⚠ Posible lead duplicado (mismo email o teléfono)</div>' + filas + '</div>';
 }
 
+
+// Documentos en bucket privado: se abren con un link temporal de 5 minutos (la sesión decide si se puede ver)
+function docAttr(u) { return encodeURIComponent(String(u || '')).replace(/'/g, '%27'); }
+async function abrirDocumento(url) {
+  const u = String(url || '');
+  const m = u.match(/\/storage\/v1\/object\/(?:public|sign)\/documentos\/([^?#]+)/);
+  if (!m) { if (/^https?:\/\//.test(u)) window.open(u, '_blank', 'noopener'); return; }
+  const w = window.open('', '_blank'); // se abre antes de esperar, para que el navegador no lo bloquee
+  if (w) w.opener = null;
+  const { data, error } = await sb.storage.from('documentos').createSignedUrl(decodeURIComponent(m[1]), 300);
+  if (error || !data || !data.signedUrl) { if (w) w.close(); alert('No se pudo abrir el documento.'); return; }
+  if (w) w.location.href = data.signedUrl; else window.open(data.signedUrl, '_blank', 'noopener');
+}
 function escHtmlLead(v) {
   return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
@@ -7203,7 +7216,7 @@ async function loadLiquidacionFS() {
       html += '<tr><td colspan="12" style="font-size:10px;color:#a855f7;padding:2px 8px 6px">+ ARS ' + fmt(parseFloat(c.adicionales_ars_monto)) + ' en seguros/multas/gastos facturados en pesos (no incluido en el total de arriba)</td></tr>';
     }
     if (isPaga && c.fecha_pago) {
-      const comprobanteLink = c.tx_hash && c.tx_hash.startsWith('http') ? ' · <a href="' + c.tx_hash + '" target="_blank" style="color:var(--green);font-weight:700">📎 Ver comprobante ↗</a>' : (c.tx_hash ? ' · TX: ' + c.tx_hash.slice(0,10) + '...' : '');
+      const comprobanteLink = c.tx_hash && c.tx_hash.startsWith('http') ? ' · <a href="#" onclick="abrirDocumento(decodeURIComponent(\'' + docAttr(c.tx_hash) + '\'));return false" style="color:var(--green);font-weight:700">📎 Ver comprobante ↗</a>' : (c.tx_hash ? ' · TX: ' + c.tx_hash.slice(0,10) + '...' : '');
       html += '<tr style="background:#f0fdf4"><td colspan="12" style="font-size:10px;color:var(--green);padding:2px 8px 6px">✓ Pagada el ' + formatFecha(c.fecha_pago) + (c.medio_pago ? ' · ' + c.medio_pago : '') + comprobanteLink + '</td></tr>';
     }
   });
@@ -7270,7 +7283,7 @@ async function loadDocumentosBackend() {
     html += '<td class="mono" style="font-size:11px">' + contrato + '</td>';
     html += '<td class="mono" style="font-size:12px">' + fecha + '</td>';
     html += '<td><div class="badge ' + (estadoBadgeMap[d.estado] || 'badge-gray') + '">' + d.estado + '</div></td>';
-    html += '<td>' + (d.url_storage ? '<a href="' + d.url_storage + '" target="_blank" style="color:var(--blue);text-decoration:none;font-size:13px">' + icono + ' Ver ↗</a>' : '—') + '</td>';
+    html += '<td>' + (d.url_storage ? '<a href="#" onclick="abrirDocumento(decodeURIComponent(\'' + docAttr(d.url_storage) + '\'));return false" style="color:var(--blue);text-decoration:none;font-size:13px">' + icono + ' Ver ↗</a>' : '—') + '</td>';
     html += '<td style="display:flex;gap:6px">';
     if (d.estado === 'pendiente') {
       html += '<button class="btn btn-outline btn-sm" style="color:var(--green);border-color:var(--green)" id="docbtn-ap-' + d.id.replace(/-/g,'') + '">✓ Aprobar</button>';
