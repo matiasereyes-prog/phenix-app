@@ -2219,11 +2219,10 @@ body{font-family:var(--sans);background:var(--gray);color:var(--black);min-heigh
 // ══════════════════════════════════════════════════════════════════
 const SUPABASE_URL = 'https://xxscdrwkoutlualpveif.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4c2Nkcndrb3V0bHVhbHB2ZWlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk0MDkyMTcsImV4cCI6MjEwNDk4NTIxN30.BNM3dg0jFTxjNuhlJPLAjMcGBv1ZbkmLOMm_A9wOk68';
-const SUPABASE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4c2Nkcndrb3V0bHVhbHB2ZWlmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4OTQwOTIxNywiZXhwIjoyMTA0OTg1MjE3fQ.3j1lk_btb_3jHCdqWV5MQN-99qUdn5G8Muo-j6bYLQk';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const sbAdmin = supabase.createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
-  auth: { autoRefreshToken: false, persistSession: false, storageKey: 'sb-admin-session' }
-});
+// Ya no hay clave de servicio en el navegador: todas las consultas usan la sesión del usuario
+// y la base aplica los permisos (políticas RLS por rol). 'sbAdmin' queda como alias por compatibilidad.
+const sbAdmin = sb;
 
 // ── Edge Function helper — reemplazará a sbAdmin progresivamente ──
 const EDGE_URL = 'https://xxscdrwkoutlualpveif.supabase.co/functions/v1/admin-query';
@@ -2420,7 +2419,7 @@ async function loginWithPassword() {
 async function renovarReauth(email) {
   try {
     const vence = new Date(Date.now() + REAUTH_DIAS * 24 * 60 * 60 * 1000).toISOString();
-    await sbAdmin.from('usuarios').update({ reauth_required_at: vence }).eq('email', email);
+    await sb.functions.invoke('swift-service', { body: { action: 'renovar_reauth' } });
   } catch(e) { /* silencioso */ }
 }
 
@@ -5584,18 +5583,18 @@ function renderLeadsTable(data) {
   const tbody = document.getElementById('tbody-leads');
   if (!data || !data.length) { tbody.innerHTML = `<tr><td colspan="8"><div class="empty"><div class="empty-icon">📬</div><div class="empty-text">Sin leads registrados.</div></div></td></tr>`; return; }
   tbody.innerHTML = data.map(l => '<tr onclick="abrirDetalleLead(\'' + l.id + '\')"' + (leadSinActividad(l) ? ' style="background:#e7f6ec" title="Sin actividades del equipo todavía"' : '') + '>' +
-    '<td class="bold">' + l.nombre + badgeSinContacto(l) + (l.datos_completados_at
+    '<td class="bold">' + escHtmlLead(l.nombre) + badgeSinContacto(l) + (l.datos_completados_at
       ? ' <span title="El cliente completó el formulario de datos" style="display:inline-block;font-size:10px;font-weight:700;background:#e7f6ec;color:#15803d;border-radius:6px;padding:2px 6px;margin-left:4px">✓ DATOS</span>'
       : (l.datos_solicitados_at ? ' <span title="Se pidió el formulario por mail y todavía no lo completó" style="display:inline-block;font-size:10px;font-weight:700;background:#f2f2f2;color:#737373;border-radius:6px;padding:2px 6px;margin-left:4px">DATOS PENDIENTES</span>' : '')) + (leadsDuplicados[l.id] ? ' <span title="Hay otro lead con el mismo email o teléfono" style="display:inline-block;font-size:10px;font-weight:700;background:#fff4e5;color:#b45309;border-radius:6px;padding:2px 6px;margin-left:4px">DUPLICADO</span>' : '') + '</td>' +
-    '<td class="mono" style="font-size:12px">' + l.email + '</td>' +
-    '<td>' + (l.telefono||'—') + '</td>' +
-    '<td>' + (l.auto_interes||'—') + '</td>' +
-    '<td>' + (l.monto_estimado||'—') + '</td>' +
-    '<td>' + (l.red_origen ? '<div class="badge badge-blue">' + l.red_origen + '</div>' : '—') + '</td>' +
-    '<td style="font-size:12px;color:var(--text2)">' + (l.campana||'—') + '</td>' +
-    '<td style="font-weight:600">' + (l.responsable||'—') + '</td>' +
+    '<td class="mono" style="font-size:12px">' + escHtmlLead(l.email) + '</td>' +
+    '<td>' + escHtmlLead(l.telefono||'—') + '</td>' +
+    '<td>' + escHtmlLead(l.auto_interes||'—') + '</td>' +
+    '<td>' + escHtmlLead(l.monto_estimado||'—') + '</td>' +
+    '<td>' + (l.red_origen ? '<div class="badge badge-blue">' + escHtmlLead(l.red_origen) + '</div>' : '—') + '</td>' +
+    '<td style="font-size:12px;color:var(--text2)">' + escHtmlLead(l.campana||'—') + '</td>' +
+    '<td style="font-weight:600">' + escHtmlLead(l.responsable||'—') + '</td>' +
     '<td class="mono" style="font-size:12px">' + (l.fecha_proxima_accion ? formatFecha(l.fecha_proxima_accion) : '—') + '</td>' +
-    '<td style="font-size:12px;color:var(--text2)">' + (l.proxima_accion||'—') + '</td>' +
+    '<td style="font-size:12px;color:var(--text2)">' + escHtmlLead(l.proxima_accion||'—') + '</td>' +
     '<td style="text-align:center"><span style="display:inline-block;min-width:22px;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;' + (actividadesLead(l) ? 'background:#f2f2f2;color:#404040' : 'background:#bbf7d0;color:#15803d') + '">' + actividadesLead(l) + '</span></td>' +
     '<td>' + leadBadge(l.estado) + '</td>' +
     '<td style="white-space:nowrap">' + (diasSinContacto(l) !== null && _mailLeadOk(l.email) ? '<button class="btn btn-outline btn-sm" title="Enviar mail de seguimiento" onclick="event.stopPropagation();abrirSeguimientoLead(\'' + l.id + '\')">✉</button> ' : '') + '<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();abrirDetalleLead(\'' + l.id + '\')">→</button></td>' +
@@ -5617,7 +5616,7 @@ function abrirDetalleLead(id) {
     ['Email', l.email], ['Teléfono', l.telefono||'—'],
     ['Auto de interés', l.auto_interes||'—'], ['Monto estimado', l.monto_estimado||'—'],
     ['Canal', l.canal||'landing'], ['Fecha', formatFecha(l.created_at?.split('T')[0])],
-  ].map(([k,v]) => `<div><div class="detail-key">${k}</div><div class="detail-val">${v}</div></div>`).join('');
+  ].map(([k,v]) => `<div><div class="detail-key">${k}</div><div class="detail-val">${escHtmlLead(v)}</div></div>`).join('');
   const btnChat = document.getElementById('btn-lead-chat');
   if (btnChat) { btnChat.disabled = !waKey(l.telefono); btnChat.title = waKey(l.telefono) ? '' : 'El lead no tiene teléfono cargado'; }
   openModal('modal-detalle-lead');
@@ -6210,11 +6209,11 @@ async function loadHistorialLead(leadId) {
     html += '<div style="font-size:18px;flex-shrink:0;margin-top:2px">' + (tipoIcons[h.tipo] || '📌') + '</div>';
     html += '<div style="flex:1">';
     html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">';
-    html += '<span style="font-size:13px;font-weight:600;color:var(--text);text-transform:capitalize">' + h.tipo + '</span>';
+    html += '<span style="font-size:13px;font-weight:600;color:var(--text);text-transform:capitalize">' + escHtmlLead(h.tipo) + '</span>';
     if (h.resultado) html += '<div class="badge ' + (resultColors[h.resultado] || 'badge-gray') + '" style="font-size:10px">' + h.resultado.replace(/_/g,' ') + '</div>';
     html += '</div>';
-    if (h.descripcion) html += '<div style="font-size:12px;color:var(--text2);margin-bottom:4px">' + h.descripcion + '</div>';
-    html += '<div style="font-size:11px;color:var(--text3)">' + fecha + (h.responsable ? ' · ' + h.responsable : '') + '</div>';
+    if (h.descripcion) html += '<div style="font-size:12px;color:var(--text2);margin-bottom:4px">' + escHtmlLead(h.descripcion) + '</div>';
+    html += '<div style="font-size:11px;color:var(--text3)">' + fecha + (h.responsable ? ' · ' + escHtmlLead(h.responsable) : '') + '</div>';
     html += '</div></div>';
   });
   container.innerHTML = html;
