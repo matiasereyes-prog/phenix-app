@@ -2500,7 +2500,9 @@ async function checkSession() {
   sb.auth.onAuthStateChange((event, session) => {
     console.log('[onAuthStateChange]', event, 'session:', session ? 'presente' : 'null', 'modal abierto:', document.getElementById('modal-force-password').classList.contains('show'));
     if (document.getElementById('modal-force-password').classList.contains('show')) return; // no interferir mientras se define la nueva contraseña
-    if (session && !currentUser) { currentUser = session.user; loadApp(); }
+    // Las consultas se lanzan fuera del callback: adentro, supabase-js todavía está recuperando la sesión
+    // y la consulta saldría sin usuario (la base la rechaza y el CRM cerraría la sesión por error).
+    if (session && !currentUser) { currentUser = session.user; setTimeout(loadApp, 0); }
     if (!session) { currentUser = null; showLogin(); }
   });
 }
@@ -2532,7 +2534,22 @@ async function loadApp() {
 
 async function continuarLoadApp() {
   // Verificar rol — solo admin y ejecutivo pueden acceder al backend
-  const { data: usuario } = await sbAdmin.from('usuarios').select('rol, nombre').eq('email', currentUser.email).single();
+  // Un error de red o de sesión no es lo mismo que "no tiene permisos": se reintenta antes de cerrar la sesión
+  let usuario = null, errUsuario = null;
+  for (let intento = 0; intento < 3; intento++) {
+    if (intento) await new Promise(r => setTimeout(r, 800));
+    await sb.auth.getSession();
+    const r = await sb.from('usuarios').select('rol, nombre').eq('email', currentUser.email).maybeSingle();
+    usuario = r.data; errUsuario = r.error;
+    if (!errUsuario) break;
+  }
+  if (errUsuario) {
+    console.error('[continuarLoadApp] no se pudo leer el usuario', errUsuario);
+    document.getElementById('login-screen').style.display = 'flex';
+    document.getElementById('app-screen').style.display = 'none';
+    document.getElementById('login-msg').innerHTML = '<div class="login-error">No se pudo verificar tu usuario. Recargá la página; si sigue pasando, cerrá sesión y entrá de nuevo con el link por email.</div>';
+    return;
+  }
 
   if (!usuario || !['admin', 'ejecutivo', 'concesionario'].includes(usuario.rol)) {
     await sb.auth.signOut();
